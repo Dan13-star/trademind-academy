@@ -10,18 +10,19 @@ jobs:
       - name: Extract zip to repo root
         run: |
           set -e
-          echo "== Fichiers à la racine"
-          ls -la
           ZIP=$(ls *.zip 2>/dev/null | head -n1 || true)
-          if [ -z "$ZIP" ]; then echo "ERREUR: aucun fichier .zip à la racine du dépôt"; exit 1; fi
+          if [ -z "$ZIP" ]; then echo "ERREUR: aucun fichier .zip à la racine"; exit 1; fi
           echo "== ZIP utilisé: $ZIP"
           mkdir /tmp/x
           unzip -q "$ZIP" -d /tmp/x
-          PKG=$(find /tmp/x -maxdepth 2 -name package.json | head -n1)
-          if [ -z "$PKG" ]; then echo "ERREUR: package.json introuvable dans le ZIP"; exit 1; fi
-          SRC=$(dirname "$PKG")
+          echo "== Contenu du ZIP (niveaux 1 à 3)"
+          (cd /tmp/x && find . -maxdepth 3 | head -40)
+          TOML=$(find /tmp/x -name netlify.toml -not -path '*/node_modules/*' | awk '{print length, $0}' | sort -n | head -n1 | cut -d' ' -f2-)
+          if [ -z "$TOML" ]; then echo "ERREUR: netlify.toml introuvable dans ce ZIP (ce n'est pas le bon fichier)"; exit 1; fi
+          SRC=$(dirname "$TOML")
           echo "== Dossier source: $SRC"
-          if [ ! -f "$SRC/netlify.toml" ]; then echo "ERREUR: netlify.toml absent dans $SRC"; exit 1; fi
+          if [ ! -f "$SRC/package.json" ]; then echo "ERREUR: package.json absent à côté de netlify.toml"; exit 1; fi
+          if [ ! -f "$SRC/server/billing.mjs" ]; then echo "ERREUR: ZIP ancien (server/billing.mjs absent). Renvoyez le dernier TRADEMIND-ACADEMY-FINAL.zip"; exit 1; fi
           find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name "$ZIP" -exec rm -rf {} +
           cp -a "$SRC"/. .
           rm -f "$ZIP"
