@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { PLANS, PAYMENT_METHODS } from '../server/payment-config.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const required = [
-  '../server.mjs', '../server/app.mjs', '../server/local-env.mjs', '../server/payment-config.mjs', '../server/billing.mjs', '../public/sw.js', '../public/offline.html', '../products/application/public/payment.js', '../products/application/public/qr.js', '../products/application/public/pwa.js', '../products/public-site/index.html', '../products/public-site/assets/site.css', '../products/public-site/assets/site.js',
+  '../server.mjs', '../server/app.mjs', '../server/local-env.mjs', '../server/payment-config.mjs', '../server/billing.mjs', '../public/sw.js', '../public/offline.html', '../products/application/public/payment.js', '../products/application/public/qr.js', '../products/application/public/ui.js', '../products/application/public/pwa.js', '../products/public-site/index.html', '../products/public-site/assets/site.css', '../products/public-site/assets/site.js',
   '../products/control-center/index.html', '../products/control-center/assets/owner.css', '../products/control-center/assets/owner.js', '../public/manifest.webmanifest', '../public/favicon.ico', '../netlify/functions/api.mjs', '../scripts/netlify-build.mjs', '../scripts/migrate-to-blobs.mjs', '../netlify.toml'
 ];
 for (const relative of required) if (!fs.existsSync(path.resolve(root, relative))) throw new Error(`Missing required file: ${relative}`);

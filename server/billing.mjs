@@ -22,7 +22,7 @@ const safeEqual = (a, b) => { const x = Buffer.from(sha(a)), y = Buffer.from(sha
 const orderIdNew = orders => { for (;;) { const id = `TM-${crypto.randomBytes(4).toString("hex").toUpperCase()}`; if (!orders[id]) return id; } };
 
 export function createBilling(h) {
-  const { send, body, currentUser, ownerRequired, recordAudit, safeUser, effectiveMembership, normalizePlan, hash, verifyPassword, loginAllowed, clearLoginAttempts, authResponse,
+  const { roleFor, send, body, currentUser, ownerRequired, recordAudit, safeUser, effectiveMembership, normalizePlan, hash, verifyPassword, loginAllowed, clearLoginAttempts, authResponse,
     readUsers, writeUsers, readOrders, writeOrders, readNotes, writeNotes, readConfig, writeConfig, readSessions, writeSessions, ownerIds, clientIp } = h;
 
   const rawBody = req => new Promise((resolve, reject) => { const chunks = []; let size = 0; req.on("data", chunk => { size += chunk.length; if (size > 200000) { req.destroy(); return; } chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))); }); req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8"))); req.on("error", reject); });
@@ -153,6 +153,7 @@ export function createBilling(h) {
     // ----- Utilisateur : commandes
     if (route === "/api/billing/orders" && req.method === "POST") {
       const user = currentUser(req); if (!user) return send(res, 401, { error: "Authentication required." }), true;
+      if (roleFor?.(user) === "OWNER") return send(res, 409, { error: "The Owner account has free SOVEREIGN access; no payment is needed.", code: "OWNER_FREE_ACCESS" }), true;
       const input = await body(req);
       const rawPlan = String(input.plan || "").trim().toUpperCase();
       const plan = IDENTITY_TO_CODE[rawPlan] || normalizePlan(rawPlan);

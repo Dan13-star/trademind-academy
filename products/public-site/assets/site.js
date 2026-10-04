@@ -1,3 +1,5 @@
+/* Application installée : ouverture directe dans l'app, sans repasser par le site. */
+try { if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) location.replace("/app"); } catch (e) {}
 (() => {
   const root = document.documentElement;
   const copy = (node, lang) => {

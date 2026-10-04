@@ -57,3 +57,21 @@ Git (Import from Git) ou `npm install` puis `npx netlify-cli deploy --build --pr
 
 ## Vérification après déploiement
 `/`, `/app`, `/owner`, `/manifest.webmanifest`, `/sw.js` → 200 ; `/api/billing/catalog` → 200 ; `/api/auth/me` sans session → 401 ; inscription → cookie `tm_session` ; `/owner` initialisé via `OWNER_SETUP_TOKEN` ; créer un ordre, confirmer côté Owner → plan activé ; logs Functions sans `BlobsConsistencyError`.
+
+---
+
+# Mise à jour ciblée — 2026-10-04 (4 corrections, rien d'autre modifié)
+
+1. **Notifications professionnelles** : `ui.js` (toasts + modales de confirmation/information intégrées, FR/EN, clair/sombre, clavier + focus). Remplace tous les `alert()`/`confirm()` natifs : suppression de trade, nouvelle session, tout effacer, chargement démo, mode démo protégé, confirmer/rejeter/rembourser un paiement (Owner). Messages d'erreur de paiement traduits par code.
+2. **Compte Owner libre** : plan SOVEREIGN gratuit, sans limite, sans paiement (`effectiveMembership` côté serveur ; `POST /api/billing/orders` → 409 `OWNER_FREE_ACCESS`). Cause du blocage : redirection automatique vers `/owner` à la connexion/inscription, supprimée. Un lien « Owner » est dans la barre de compte ; « Ouvrir l'application » dans le centre Owner. L'Owner est exclu des statistiques d'abonnements actifs. Libellé corrigé (SOVEREIGN · OWNER, plus « ELITE »).
+3. **Mobile moins grand** : échelle initiale 0,86 pour les écrans ≤ 600 px (balise viewport) — application, site public, centre Owner. Pas de CSS `zoom`.
+4. **Installation comme vraie application** : manifeste PWA + proposition d'installation (modale) juste après l'inscription et sinon après quelques secondes ; « Plus tard » mémorisé 7 jours ; iOS : instructions Safari. L'app installée s'ouvre directement sur `/app` (jamais sur le site vitrine).
+
+## Tests (locaux, émulation ; aucun en production)
+`check`/`build`/`netlify:check` OK ; backend 14/14 ×3, paiement 92/92, Owner gratuit 14/14 ; UI paiement 27/27, plans 27/27, nouveau lot 24/24, site/app 24/24, Owner 12/12 ; 288 contrôles de débordement 0 ; profils Android 54/54 ; réseau lent OK ; hors-ligne OK. Quatre anciens tests ont été mis à jour (largeur de référence 0,86, nouveaux noms de plan, identifiant Owner masqué une fois initialisé).
+
+## Limites de cette mise à jour
+- Production non redéployée ni testée par moi ; Blobs réel non vérifié.
+- Installation : c'est une PWA (« ajouter à l'écran d'accueil », WebAPK sur Android Chrome), pas un APK de store. L'invite réelle dépend de Chrome ; testée ici avec un événement synthétique.
+- Échelle 0,86 vérifiée en émulation Chromium, pas sur un vrai téléphone.
+- E-mail réel non configuré ; aucun paiement automatique réel.

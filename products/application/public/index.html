@@ -4,7 +4,7 @@
 <script>(function(){try{var uid=localStorage.getItem('tm_current_user');if(uid&&!window.__tmScopedStorage){var raw=window.localStorage,key=function(k){return uid+':'+k;};var scoped=new Proxy(raw,{get:function(t,p){if(p==='getItem')return function(k){return t.getItem(/^dtj_/.test(k)?key(k):k)};if(p==='setItem')return function(k,v){return t.setItem(/^dtj_/.test(k)?key(k):k,v)};if(p==='removeItem')return function(k){return t.removeItem(/^dtj_/.test(k)?key(k):k)};return Reflect.get(t,p)}});Object.defineProperty(window,'localStorage',{configurable:true,value:scoped});window.__tmScopedStorage=true;}}catch(e){}})();</script>
 <script>(function(){try{var s=JSON.parse(localStorage.getItem('dtj_settings')||'{}');var t=s.theme||'auto';if(t==='auto'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'night':'day';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','night');}})();</script>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>(function(){try{var m=document.querySelector('meta[name=viewport]');var w=Math.min(screen.width||9999,screen.height||9999);if(m&&w<=600){m.setAttribute('content',m.getAttribute('content').replace(/initial-scale=1(?![.\d])/,'initial-scale=0.86'));}}catch(e){}})();</script>
 <meta name="theme-color" content="#05060a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -2095,7 +2095,7 @@ document.getElementById('modalBody').innerHTML=`<h3>${esc(t.symbol)} · ${t.dire
 document.getElementById('modalOverlay').classList.remove('hidden');
 }
 function closeModal(){document.getElementById('modalOverlay').classList.add('hidden');}
-function delTrade(id){if(!confirm('Delete this trade? This cannot be undone.'))return;ST.trades=ST.trades.filter(t=>t.id!==id);save();closeModal();renderJournal();renderDashboard();toast('Trade deleted');}
+function delTrade(id){tmUI.confirm(tmUI.t('Cette action est définitive.','This cannot be undone.'),{title:tmUI.t('Supprimer ce trade ?','Delete this trade?'),okText:tmUI.t('Supprimer','Delete'),danger:true}).then(ok=>{if(!ok)return;ST.trades=ST.trades.filter(t=>t.id!==id);save();closeModal();renderJournal();renderDashboard();toast('Trade deleted');});}
 function dupTrade(id){const t=ST.trades.find(x=>x.id===id);const n=Object.assign({},t,{id:uid(),date:localYMD(new Date())});ST.trades.push(n);save();closeModal();renderJournal();toast('Trade duplicated');}
 function editTrade(id){const t=ST.trades.find(x=>x.id===id);closeModal();editingFlow=true;go('newtrade');editingFlow=false;document.getElementById('editId').value=id;document.getElementById('ntTitle').textContent=tr('form.editTrade');document.getElementById('ntEyebrow').textContent=tr('form.editing');
 f_date.value=t.date;f_time.value=t.time||'';f_symbol.value=t.symbol;setDir(t.direction);f_session.value=t.session||'London';f_setup.value=t.setup||'';
@@ -2313,11 +2313,13 @@ function renderJourney(c){document.getElementById('journeyList').innerHTML=calcM
 function fillSettings(){s_bal.value=ST.settings.startingBalance;s_cur.value=ST.settings.currency;s_theme.value=ST.settings.theme;s_lang.value=ST.settings.lang||'en';fillPlanSettings();}
 function setLang(l){ST.settings.lang=l;save();applyStaticI18n();applyNavLabels();relabelChecklists();renderAll();renderEvolution();setTimeout(()=>window.tmLocalizeVisibleText?.(),120);toast(tr('common.save'));}
 function saveSettings(){ST.settings.startingBalance=parseFloat(s_bal.value)||0;ST.settings.currency=s_cur.value;save();toast('Settings saved ✓');renderAll();}
-function startFresh(){if(!confirm('Clear all trades? Settings will be kept.'))return;ST.trades=[];save();renderAll();toast('Journal cleared');}
-function deleteAll(){if(!confirm('Delete ALL data — trades and settings? This cannot be undone.'))return;localStorage.removeItem('dtj_trades');localStorage.removeItem('dtj_settings');ST={settings:{startingBalance:10000,currency:'$',theme:'auto'},trades:[]};save();renderAll();toast('All data deleted');}
+function startFresh(){tmUI.confirm(tmUI.t('Vos réglages sont conservés.','Your settings are kept.'),{title:tmUI.t('Effacer tous les trades ?','Clear all trades?'),okText:tmUI.t('Effacer','Clear'),danger:true}).then(ok=>{if(!ok)return;ST.trades=[];save();renderAll();toast('Journal cleared');});}
+function deleteAll(){tmUI.confirm(tmUI.t('Trades et réglages seront supprimés. Cette action est définitive.','Trades and settings will be deleted. This cannot be undone.'),{title:tmUI.t('Supprimer toutes les données ?','Delete all data?'),okText:tmUI.t('Tout supprimer','Delete all'),danger:true}).then(ok=>{if(!ok)return;localStorage.removeItem('dtj_trades');localStorage.removeItem('dtj_settings');ST={settings:{startingBalance:10000,currency:'$',theme:'auto'},trades:[]};save();renderAll();toast('All data deleted');});}
 
 function loadDemo(){
-if(ST.trades.some(t=>!t.isDemo)&&!confirm('Loading demo data will replace your current trades — including any real trades you\'ve logged. This cannot be undone. Continue?'))return;
+if(ST.trades.some(t=>!t.isDemo)){tmUI.confirm(tmUI.t('Les données de démonstration remplaceront vos trades actuels, y compris vos trades réels. Cette action est définitive.','Demo data will replace your current trades, including real trades. This cannot be undone.'),{title:tmUI.t('Charger la démonstration ?','Load demo data?'),okText:tmUI.t('Continuer','Continue'),danger:true}).then(ok=>{if(ok)loadDemoRun();});return;}
+loadDemoRun();}
+function loadDemoRun(){
 const symbols=['EURUSD','GBPUSD','XAUUSD','BTCUSD','US30'],sessions=['London','New York','Asia','London/NY Overlap'],setups=['Liquidity Sweep + FVG','BOS Retest','OTE Reversal','CHOCH Continuation'];
 const PSY_POOL=['Impatient','Hesitant','Overconfident','Distracted'];
 let d=new Date();ST.trades=[];
@@ -3051,6 +3053,7 @@ window.tmOV4={drawStream:drawStream,deckStatement:deckStatement,behaviorTimeline
 })();
 
 </script>
+<script src="/ui.js"></script>
 <script src="/pwa.js"></script>
 <script src="/qr.js"></script>
 <script src="/payment.js"></script>
