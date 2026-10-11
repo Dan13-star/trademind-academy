@@ -13,7 +13,7 @@ const loadApi = () => (apiPromise ??= import("../../server/app.mjs").then(mod =>
 
 const localDir = process.env.TM_BLOBS_LOCAL_DIR || "";
 let remoteStore = null;
-const keys = ["users", "sessions", "audit", "orders", "notifications", "config"];
+const keys = ["users", "sessions", "audit", "orders", "notifications", "config", "limits", "resets", "ledger"];
 const localPath = key => path.join(localDir, `${key}.json`);
 
 const getValue = async key => {
@@ -112,7 +112,7 @@ function requestFor(event) {
   const normalizedPath = rawPath.replace(/^\/\.netlify\/functions\/api/, "") || "/";
   req.url = `${normalizedPath.startsWith("/api/") || normalizedPath === "/api" ? normalizedPath : `/api${normalizedPath}`}${event.rawQuery ? `?${event.rawQuery}` : ""}`;
   req.headers = headers;
-  req.socket = { remoteAddress: headers["x-forwarded-for"] || "netlify" };
+  req.socket = { remoteAddress: String(headers["x-nf-client-connection-ip"] || String(headers["x-forwarded-for"] || "").split(",")[0] || "netlify").trim() };
   return req;
 }
 
@@ -129,9 +129,21 @@ function responseFor() {
 
 // Netlify Function moderne (Request -> Response) : Netlify configure Blobs automatiquement (pas de connectLambda).
 // Le redirect /api/* -> /.netlify/functions/api/:splat (netlify.toml) reste inchangé.
+// Contraintes d'unicité atomiques : création exclusive via Netlify Blobs (option onlyIfNew, selon la version de @netlify/blobs).
+// Si la version installée ne la supporte pas, setJSON renvoie undefined : « non supporté » -> l'API retombe sur le marqueur local + dédoublonnage à l'écriture.
+const installClaims = () => {
+  if (localDir) { globalThis.__tmClaims = null; return; }
+  globalThis.__tmClaims = {
+    async claim(key, value) { try { const result = await remoteStore.setJSON(`claims/${key}`, value, { onlyIfNew: true }); return result && typeof result.modified === "boolean" ? result.modified : undefined; } catch (error) { console.warn("[claims] atomic claim unavailable:", error?.name || "error"); return undefined; } },
+    async read(key) { try { return await remoteStore.get(`claims/${key}`, { type: "json", consistency: "eventual" }); } catch { return null; } },
+    async release(key) { try { await remoteStore.delete(`claims/${key}`); } catch {} }
+  };
+};
+
 export default async function handler(request) {
   const api = await loadApi();
   if (!localDir) remoteStore = getStore({ name: process.env.TM_BLOBS_STORE || "trademind-data", consistency: "strong" });
+  installClaims();
   await hydrate();
   const url = new URL(request.url);
   const method = request.method || "GET";

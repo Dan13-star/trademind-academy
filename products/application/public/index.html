@@ -1653,10 +1653,13 @@ function save(){localStorage.setItem('dtj_settings',JSON.stringify(ST.settings))
 function localYMD(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function fmt(n){const cur=ST.settings.currency;const v=Number(n||0);if(LOC()==='fr-FR')return v.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+cur;return (v<0?'-':'')+cur+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtNum(n,d=2){return Number(n||0).toLocaleString(LOC(),{minimumFractionDigits:d,maximumFractionDigits:d});}
+function sgn(n,d){d=d==null?2:d;n=Number(n)||0;return (n>=0?'+':'')+fmtNum(n,d);}
 function fmtPct(n,d=2){return (Number(n||0)>=0?'+':'')+fmtNum(n,d)+(LOC()==='fr-FR'?' %':'%');}
 function fmtPercentValue(n,d=0){return fmtNum(n,d)+(LOC()==='fr-FR'?' %':'%');}
 function fillTemplate(key,values){return Object.entries(values).reduce((out,[k,v])=>out.replaceAll('{'+k+'}',String(v)),tr(key));}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// Argument de chaîne JS placé dans un attribut inline (onclick) : tout caractère non alphanumérique est échappé en \uXXXX (aucune rupture possible).
+function jsArg(s){return String(s??'').replace(/[^A-Za-z0-9 _.-]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
 const SMC_ITEMS=[
 {id:'htf',label:'HTF Bias aligned',w:10,g:'Market Structure'},{id:'bos',label:'BOS',w:10,g:'Market Structure'},{id:'choch',label:'CHOCH',w:10,g:'Market Structure'},
 {id:'sweep',label:'Liquidity Sweep',w:15,g:'Liquidity'},{id:'fvg',label:'FVG',w:15,g:'Imbalance'},{id:'ote',label:'OTE',w:10,g:'Entry'},
@@ -1909,7 +1912,7 @@ return `<div class="detrow"><span>Trades</span><span>${e.n}${e.n<5?' · Limited 
 <div class="detrow"><span>Total R</span><span>${(e.r>=0?'+':'')+e.r.toFixed(1)}R</span></div>
 <div class="detrow"><span>Average R</span><span>${(e.r/e.n>=0?'+':'')+(e.r/e.n).toFixed(2)}R</span></div>
 <div class="detrow" style="border-bottom:none"><span>Profit Factor</span><span>${isFinite(pf)?pf.toFixed(2):'∞'}</span></div>
-<div class="modalbtns"><button class="btn primary" onclick="setJournalFilterAndGo('${dimA}','${esc(e.a)}','${dimB}','${esc(e.b)}')">View Trades</button></div>`;
+<div class="modalbtns"><button class="btn primary" onclick="setJournalFilterAndGo('${dimA}','${jsArg(e.a)}','${dimB}','${jsArg(e.b)}')">View Trades</button></div>`;
 }
 function openCellDetail(dimA,dimB,aVal,bVal){
 const c=computed();const g=crossStats(c.trades,dimA,dimB);const e=g[aVal+'|||'+bVal];
@@ -1926,7 +1929,7 @@ let head='<tr><th></th>'+cols.map(cCol=>`<th>${esc(cCol)}</th>`).join('')+'</tr>
 let body=rows.map(r=>'<tr><th>'+esc(r)+'</th>'+cols.map(cCol=>{
 const e=g[r+'|||'+cCol];
 if(!e)return '<td class="mcell empty">—</td>';
-return `<td class="mcell" style="background:${cellColor(css,e.pnl,maxAbs)}" onclick="openCellDetail('${dimA}','${dimB}','${esc(r)}','${esc(cCol)}')"><b>${fmt(e.pnl)}</b><span>${e.n}${e.n<5?'*':''}</span></td>`;
+return `<td class="mcell" style="background:${cellColor(css,e.pnl,maxAbs)}" onclick="openCellDetail('${dimA}','${dimB}','${jsArg(r)}','${jsArg(cCol)}')"><b>${fmt(e.pnl)}</b><span>${e.n}${e.n<5?'*':''}</span></td>`;
 }).join('')+'</tr>').join('');
 return `<div class="matrixwrap"><table class="matrixtable">${head}${body}</table></div>${note?`<p class="sub" style="margin-top:8px">${note}</p>`:''}<p class="sub">* Limited sample (under 5 trades). Tap a cell for detail and to view its trades.</p>`;
 }
@@ -2024,7 +2027,7 @@ window._incompleteTrades=incomplete;
 }
 function showIncomplete(){
 const list=window._incompleteTrades||[];
-document.getElementById('modalBody').innerHTML=`<h3>Incomplete Trades (${list.length})</h3>${list.map(t=>`<div class="detrow" style="cursor:pointer" onclick="closeModal();openDetail('${t.id}')"><span>${esc(t.symbol)} · ${t.date}</span><span>View →</span></div>`).join('')}`;
+document.getElementById('modalBody').innerHTML=`<h3>Incomplete Trades (${list.length})</h3>${list.map(t=>`<div class="detrow" style="cursor:pointer" onclick="closeModal();openDetail('${jsArg(t.id)}')"><span>${esc(t.symbol)} · ${t.date}</span><span>View →</span></div>`).join('')}`;
 document.getElementById('modalOverlay').classList.remove('hidden');
 }
 function renderDashboard(){
@@ -2071,7 +2074,7 @@ return true;});
 const banner=journalFilter?`<div class="banner"><span>Filtered: ${Object.entries(journalFilter).map(([k,v])=>DIM_LABEL[k]+' = '+esc(v)).join(' × ')}</span><button class="iconbtn" onclick="clearJournalFilter()">✕</button></div>`:'';
 if(c.total===0){list.innerHTML='<div class="empty"><div class="idx">01</div><div class="lbl">Empty Journal</div><h3>No trades yet.</h3><p>Your history will appear here.</p><div class="btns"><button class="btn primary" onclick="go(\'newtrade\')">Add First Trade</button></div></div>';return;}
 if(items.length===0){list.innerHTML=banner+'<p class="sub">No trades match your filters.</p>';return;}
-list.innerHTML=banner+items.map(t=>`<div class="jrow" onclick="openDetail('${t.id}')">
+list.innerHTML=banner+items.map(t=>`<div class="jrow" onclick="openDetail('${jsArg(t.id)}')">
 <span class="dot ${t.direction}"></span>
 <div class="tinfo"><div class="tsym">${esc(t.symbol)} <span style="color:var(--txm);font-weight:600;font-size:10px">${t.direction==='buy'?'LONG':'SHORT'}</span></div><div class="tmeta">${t.date} · ${esc(t.session||'')}</div></div>
 <div class="tright"><div class="tpnl ${t.pnl>=0?'up':'down'} num">${fmt(t.pnl)}</div><div class="tr num">${(t._r>=0?'+':'')+t._r.toFixed(2)}R</div></div></div>`).join('');
@@ -2091,7 +2094,7 @@ document.getElementById('modalBody').innerHTML=`<h3>${esc(t.symbol)} · ${t.dire
 <div class="detrow"><span>P&L</span><span>${fmt(t.pnl)}</span></div>
 <div class="detrow"><span>R Multiple</span><span>${t._r.toFixed(2)}R</span></div>
 <div class="detrow"><span>Notes</span><span style="text-align:right;max-width:60%">${esc(t.notes||'-')}</span></div>
-<div class="modalbtns"><button class="btn primary" onclick="editTrade('${t.id}')">Edit</button><button class="btn" onclick="dupTrade('${t.id}')">Duplicate</button><button class="btn danger" onclick="delTrade('${t.id}')">Delete</button></div>`;
+<div class="modalbtns"><button class="btn primary" onclick="editTrade('${jsArg(t.id)}')">Edit</button><button class="btn" onclick="dupTrade('${jsArg(t.id)}')">Duplicate</button><button class="btn danger" onclick="delTrade('${jsArg(t.id)}')">Delete</button></div>`;
 document.getElementById('modalOverlay').classList.remove('hidden');
 }
 function closeModal(){document.getElementById('modalOverlay').classList.add('hidden');}
@@ -2622,7 +2625,6 @@ const FRMAP={
 const tx=en=>(((ST.settings.lang||'en')==='fr')?(FRMAP[en]||en):en);
 const localizeVisibleText=()=>{if((ST.settings.lang||'en')!=='fr')return;const map=FRMAP;const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);ns.forEach(n=>{let v=n.nodeValue;Object.keys(map).sort((a,b)=>b.length-a.length).forEach(k=>{v=v.split(k).join(map[k]);});n.nodeValue=v;});};if(!window.__tmLocaleObserver){let timer;window.__tmLocaleObserver=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(localizeVisibleText,40);});window.__tmLocaleObserver.observe(document.body,{subtree:true,childList:true,characterData:true});}window.tmLocalizeVisibleText=localizeVisibleText;
 const safeEsc=v=>{try{return esc(v);}catch(e){return String(v==null?'':v);}};
-const sgn=(n,d)=>{d=d==null?2:d;n=Number(n)||0;return (n>=0?'+':'')+fmtNum(n,d);};
 const reduceMotion=()=>!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const cssv=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 

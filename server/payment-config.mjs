@@ -80,11 +80,23 @@ export const PAYMENT_METHODS = [
   }
 ];
 
+export const NOWPAYMENTS_METHOD = {
+  id: "nowpayments",
+  kind: "crypto_auto",
+  name: "Crypto (USDT / BTC)",
+  asset: "USDT / BTC",
+  network: "NOWPayments",
+  mode: "AUTOMATIC",
+  status: "ACTIVE_AUTOMATIC",
+  warning: "Le plan est activé automatiquement après confirmation du réseau, via une notification signée vérifiée côté serveur."
+};
+const autoConfigured = () => Boolean(process.env.NOWPAYMENTS_API_KEY && process.env.NOWPAYMENTS_IPN_SECRET);
+
 export const PAYMENT_PROVIDER = {
-  configured: Boolean(process.env.PAYMENT_API_KEY && process.env.PAYMENT_WEBHOOK_SECRET),
-  status: process.env.PAYMENT_API_KEY && process.env.PAYMENT_WEBHOOK_SECRET ? "configured_pending_verification" : "not_configured",
-  message: "Aucun provider automatisé n'est connecté. Paiements manuels : l'Owner confirme après vérification. Aucun paiement ne peut activer un plan depuis le frontend."
+  get configured() { return autoConfigured() || Boolean(process.env.PAYMENT_API_KEY && process.env.PAYMENT_WEBHOOK_SECRET); },
+  get status() { return autoConfigured() ? (process.env.NOWPAYMENTS_SANDBOX === "1" ? "nowpayments_sandbox" : "configured_pending_verification") : "not_configured"; },
+  get message() { return autoConfigured() ? "Crypto automatique (NOWPayments) configuré" + (process.env.NOWPAYMENTS_SANDBOX === "1" ? " en mode TEST (sandbox)" : "") + " : activation uniquement après notification signée vérifiée. Airtel Money et dépôts directs restent manuels (confirmation Owner)." : "Aucun provider automatisé n'est connecté. Paiements manuels : l'Owner confirme après vérification. Aucun paiement ne peut activer un plan depuis le frontend."; }
 };
 
 export const planCatalog = () => Object.values(PLANS).map(({ code, identity, priceUsdMonthly, tradeLimit, description, features }) => ({ code, identity, priceUsdMonthly, tradeLimit, description, features }));
-export const paymentCatalog = () => PAYMENT_METHODS.map(method => ({ ...method }));
+export const paymentCatalog = () => [...(autoConfigured() ? [NOWPAYMENTS_METHOD] : []), ...PAYMENT_METHODS].map(method => ({ ...method }));

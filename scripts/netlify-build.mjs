@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sourceManifest } from "./source-hash.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const project = path.resolve(root, "..");
@@ -20,4 +21,5 @@ copy(path.join(project, "public", "manifest.webmanifest"), path.join(output, "ma
 copy(path.join(project, "public", "favicon.ico"), path.join(output, "favicon.ico"));
 copy(path.join(project, "public", "sw.js"), path.join(output, "sw.js"));
 copy(path.join(project, "public", "offline.html"), path.join(output, "offline.html"));
+{ const m = sourceManifest(project); fs.writeFileSync(path.join(output, "build-info.json"), JSON.stringify({ name: "TRADEMIND ACADEMY", sourceSha256: m.sha256, files: m.rows.length, builtAt: new Date().toISOString(), note: "Compare sourceSha256 with: node scripts/source-hash.mjs (run in the extracted ZIP)." }, null, 2) + "\n"); }
 console.log(`NETLIFY_BUILD_OK output=${path.relative(project, output)}`);

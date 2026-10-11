@@ -1,7 +1,9 @@
 // Paiements, notifications Owner et initialisation unique de l'Owner.
 // Aucun secret ici : les valeurs viennent uniquement de variables d'environnement serveur.
 import crypto from "node:crypto";
-import { PLANS, PAYMENT_METHODS } from "./payment-config.mjs";
+import { PLANS, PAYMENT_METHODS, NOWPAYMENTS_METHOD } from "./payment-config.mjs";
+import * as nowpayments from "./nowpayments.mjs";
+import { normalizeEmail, validEmail, passwordProblem } from "./security.mjs";
 
 const ORDER_TTL_MS = 24 * 3600 * 1000;
 const SUBSCRIPTION_MS = 30 * 86400 * 1000;
@@ -23,7 +25,7 @@ const orderIdNew = orders => { for (;;) { const id = `TM-${crypto.randomBytes(4)
 
 export function createBilling(h) {
   const { roleFor, send, body, currentUser, ownerRequired, recordAudit, safeUser, effectiveMembership, normalizePlan, hash, verifyPassword, loginAllowed, clearLoginAttempts, authResponse,
-    readUsers, writeUsers, readOrders, writeOrders, readNotes, writeNotes, readConfig, writeConfig, readSessions, writeSessions, ownerIds, clientIp } = h;
+    readUsers, writeUsers, readOrders, writeOrders, readNotes, writeNotes, readConfig, writeConfig, readSessions, writeSessions, ownerIds, clientIp, limitHit, tooMany, claimUnique } = h;
 
   const rawBody = req => new Promise((resolve, reject) => { const chunks = []; let size = 0; req.on("data", chunk => { size += chunk.length; if (size > 200000) { req.destroy(); return; } chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))); }); req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8"))); req.on("error", reject); });
 
@@ -37,16 +39,18 @@ export function createBilling(h) {
   const ownerAccountId = () => readConfig().owner?.id || null;
 
   // ---------- Notifications + e-mail ----------
-  async function sendOwnerEmail(subject, text) {
+  // Envoi réel uniquement si un fournisseur est configuré ; le statut renvoyé reflète la réponse du fournisseur (jamais un succès simulé).
+  async function sendMail({ to, subject, text }) {
     if (!emailConfigured()) return { status: "NOT_CONFIGURED" };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const response = await fetch(process.env.EMAIL_API_URL || "https://api.resend.com/emails", { method: "POST", signal: controller.signal, headers: { authorization: `Bearer ${process.env.EMAIL_PROVIDER_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [ownerEmail()], subject, text }) });
+      const response = await fetch(process.env.EMAIL_API_URL || "https://api.resend.com/emails", { method: "POST", signal: controller.signal, headers: { authorization: `Bearer ${process.env.EMAIL_PROVIDER_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, text }) });
       return response.ok ? { status: "SENT" } : { status: "FAILED", detail: `HTTP ${response.status}` };
     } catch (error) { return { status: "FAILED", detail: error?.name || "error" }; }
     finally { clearTimeout(timer); }
   }
+  const sendOwnerEmail = (subject, text) => sendMail({ to: ownerEmail(), subject, text });
 
   function notify(type, title, detail, extra = {}) {
     const notes = readNotes();
@@ -69,12 +73,16 @@ export function createBilling(h) {
   // ---------- Commandes ----------
   const event = (order, status, by, note = "") => { order.status = status; order.updatedAt = new Date().toISOString(); (order.events ||= []).push({ ts: order.updatedAt, status, by, note: String(note).slice(0, 160) }); };
   function expireIfNeeded(order) { if (PENDING_SET.has(order.status) && Date.parse(order.expiresAt) <= Date.now()) { event(order, "EXPIRED", "system", "order window elapsed"); return true; } return false; }
-  const publicOrder = order => { const method = PAYMENT_METHODS.find(item => item.id === order.methodId); return { id: order.id, plan: order.plan, identity: PLANS[order.plan]?.identity, tradeLimit: PLANS[order.plan]?.tradeLimit ?? null, amount: order.amount, amountText: money(order.amount), currency: order.currency, durationDays: 30, method: { id: order.methodId, name: order.methodName, kind: method?.kind, network: order.network, asset: order.asset, address: order.address || null, receiver: order.receiver || null, mode: "MANUAL" }, qrPayload: order.qrPayload || null, status: order.status, reported: Boolean(order.reported), userTxRef: order.userTxRef || null, createdAt: order.createdAt, expiresAt: order.expiresAt, confirmedAt: order.confirmedAt || null, activatedAt: order.activatedAt || null, events: (order.events || []).map(({ ts, status }) => ({ ts, status })) }; };
+  const allMethods = () => [...PAYMENT_METHODS, NOWPAYMENTS_METHOD];
+  const publicOrder = order => { const method = allMethods().find(item => item.id === order.methodId); return { id: order.id, plan: order.plan, identity: PLANS[order.plan]?.identity, tradeLimit: PLANS[order.plan]?.tradeLimit ?? null, amount: order.amount, amountText: money(order.amount), currency: order.currency, durationDays: 30, method: { id: order.methodId, name: order.methodName, kind: method?.kind, network: order.network, asset: order.asset, address: order.address || null, receiver: order.receiver || null, mode: method?.mode || "MANUAL" }, invoiceUrl: order.invoiceUrl || null, qrPayload: order.qrPayload || null, status: order.status, reported: Boolean(order.reported), userTxRef: order.userTxRef || null, createdAt: order.createdAt, expiresAt: order.expiresAt, confirmedAt: order.confirmedAt || null, activatedAt: order.activatedAt || null, events: (order.events || []).map(({ ts, status }) => ({ ts, status })) }; };
 
   function activate(order, user, by) {
     if (order.status === "ACTIVATED") return false;
     const users = readUsers();
     const target = users[user.id];
+    // Idempotence : une commande ne prolonge jamais l'abonnement deux fois (même si deux notifications arrivent en même temps).
+    if ((target.activatedOrders || []).includes(order.id)) return false;
+    target.activatedOrders = [...(target.activatedOrders || []).slice(-19), order.id];
     const now = Date.now();
     const sameActive = target.plan === order.plan && target.subscription_end && Date.parse(target.subscription_end) > now;
     const base = sameActive ? Date.parse(target.subscription_end) : now;
@@ -95,6 +103,8 @@ export function createBilling(h) {
   async function confirmOrder(req, order, user, transactionId, by, source) {
     // Statuts attendus : jamais confirmer deux fois, jamais confirmer un ordre annulé/échoué/remboursé.
     if (CONFIRMED_SET.has(order.status)) return { ok: true, duplicate: true };
+    // L'objet « order » peut dater d'avant un await (revérification fournisseur) : on relit l'état le plus récent avant d'agir.
+    { const latest = readOrders()[order.id]; if (latest && CONFIRMED_SET.has(latest.status)) return { ok: true, duplicate: true }; if (latest) order = latest; }
     if (!["CREATED", "PENDING", "PAYMENT_DETECTED", "EXPIRED"].includes(order.status)) return { ok: false, status: 409, error: `Order is ${order.status}.`, code: "ORDER_NOT_CONFIRMABLE" };
     const cfg = readConfig();
     const claim = claimTx(cfg, transactionId, order.id);
@@ -131,18 +141,20 @@ export function createBilling(h) {
     if (route === "/api/owner/setup" && req.method === "POST") {
       if (ownerExists()) { recordAudit({ req, user: null, event: "owner_setup_denied", result: "DENIED", context: "already initialized" }); return send(res, 409, { error: "Owner is already initialized.", code: "OWNER_ALREADY_INITIALIZED" }), true; }
       if (!process.env.OWNER_SETUP_TOKEN) return send(res, 503, { error: "Owner setup is disabled until OWNER_SETUP_TOKEN is configured on the server.", code: "OWNER_SETUP_DISABLED" }), true;
-      if (!loginAllowed(req)) return send(res, 429, { error: "Too many attempts. Please try again later." }), true;
+      { const gate = limitHit("ownersetup:ip", clientIp(req), 8, 3600000); if (!gate.ok) return tooMany(res, gate, req, "owner_setup"), true; }
       const input = await body(req);
       if (typeof input.token !== "string" || !safeEqual(input.token, process.env.OWNER_SETUP_TOKEN)) { recordAudit({ req, user: null, event: "owner_setup_denied", result: "DENIED", context: "bad token" }); return send(res, 403, { error: "Invalid setup token.", code: "OWNER_SETUP_TOKEN_INVALID" }), true; }
-      const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+      const email = normalizeEmail(input.email);
       const password = typeof input.password === "string" ? input.password : "";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: "Enter a valid email address." }), true;
-      if (password.length < OWNER_PASSWORD_MIN) return send(res, 400, { error: `Owner password must contain at least ${OWNER_PASSWORD_MIN} characters.`, code: "PASSWORD_TOO_SHORT" }), true;
+      if (!validEmail(email)) return send(res, 400, { error: "Enter a valid email address." }), true;
+      if (password.length < OWNER_PASSWORD_MIN || passwordProblem(password, { min: OWNER_PASSWORD_MIN, email })) return send(res, 400, { error: `Owner password must contain at least ${OWNER_PASSWORD_MIN} characters.`, code: "PASSWORD_TOO_SHORT" }), true;
       if (password !== input.confirmPassword) return send(res, 400, { error: "Passwords do not match.", code: "PASSWORD_MISMATCH" }), true;
       const users = readUsers();
-      let user = Object.values(users).find(candidate => candidate?.email === email);
+      let user = Object.values(users).find(candidate => candidate && normalizeEmail(candidate.email) === email);
       if (user && !verifyPassword(password, user)) return send(res, 401, { error: "Incorrect email or password." }), true;
       if (!user) { const id = crypto.randomUUID(); const now = new Date().toISOString(); user = { id, tradeMindId: `TM-${crypto.randomBytes(3).toString("hex").toUpperCase()}`, email, firstName: String(input.firstName || "").trim().slice(0, 60), lastName: String(input.lastName || "").trim().slice(0, 60), country: "", language: "fr", ...hash(password), plan: "FREE", subscription_status: "active", createdAt: now, lastActivityAt: now }; }
+      // Création exclusive du marqueur « owner » : deux initialisations simultanées ne peuvent pas toutes deux réussir.
+      if (!(await claimUnique("owner", "singleton", user.id))) { recordAudit({ req, user: null, event: "owner_setup_denied", result: "DENIED", context: "concurrent initialization" }); return send(res, 409, { error: "Owner is already initialized.", code: "OWNER_ALREADY_INITIALIZED" }), true; }
       user.role = "OWNER"; users[user.id] = user; writeUsers(users);
       const cfg = readConfig(); cfg.owner = { id: user.id, initializedAt: new Date().toISOString() }; writeConfig(cfg);
       recordAudit({ req, user, event: "OWNER_INITIALIZED", context: "single initial owner" });
@@ -154,12 +166,14 @@ export function createBilling(h) {
     if (route === "/api/billing/orders" && req.method === "POST") {
       const user = currentUser(req); if (!user) return send(res, 401, { error: "Authentication required." }), true;
       if (roleFor?.(user) === "OWNER") return send(res, 409, { error: "The Owner account has free SOVEREIGN access; no payment is needed.", code: "OWNER_FREE_ACCESS" }), true;
+      { const gate = limitHit("orders:user", user.id, 12, 3600000); if (!gate.ok) return tooMany(res, gate, req, "order_create"), true; }
       const input = await body(req);
       const rawPlan = String(input.plan || "").trim().toUpperCase();
       const plan = IDENTITY_TO_CODE[rawPlan] || normalizePlan(rawPlan);
       if (!PAID.has(plan) || !PLANS[plan]) return send(res, 400, { error: "Invalid or non-payable plan.", code: "INVALID_PLAN" }), true;
-      const method = PAYMENT_METHODS.find(item => item.id === input.method);
+      const method = allMethods().find(item => item.id === input.method);
       if (!method) return send(res, 400, { error: "Unknown payment method.", code: "INVALID_METHOD" }), true;
+      if (method.mode === "AUTOMATIC" && !nowpayments.configured()) return send(res, 503, { error: "Automatic crypto payment is not configured.", code: "PAYMENT_PROVIDER_NOT_CONFIGURED" }), true;
       const orders = readOrders(); let changed = false;
       for (const order of Object.values(orders)) if (expireIfNeeded(order)) changed = true;
       const mine = Object.values(orders).filter(order => order.userId === user.id && PENDING_SET.has(order.status));
@@ -168,6 +182,13 @@ export function createBilling(h) {
       if (mine.length >= 5) { if (changed) writeOrders(orders); return send(res, 429, { error: "Too many open orders. Cancel or complete one first.", code: "TOO_MANY_OPEN_ORDERS" }), true; }
       const now = new Date();
       const order = { id: orderIdNew(orders), userId: user.id, plan, amount: PLANS[plan].priceUsdMonthly, currency: "USD", methodId: method.id, methodName: method.name, network: method.network, asset: method.asset, address: method.address || null, receiver: method.receiver || null, qrPayload: method.kind === "crypto" ? (method.id === "bitcoin" ? `bitcoin:${method.address}` : method.address) : null, status: "CREATED", createdAt: now.toISOString(), updatedAt: now.toISOString(), expiresAt: new Date(now.getTime() + ORDER_TTL_MS).toISOString(), reported: false, events: [{ ts: now.toISOString(), status: "CREATED", by: "user", note: "" }] };
+      if (method.mode === "AUTOMATIC") {
+        // Facture NOWPayments créée AVANT d'enregistrer la commande : si le fournisseur échoue, aucune commande orpheline.
+        const baseUrl = String(process.env.PUBLIC_BASE_URL || process.env.URL || `https://${String(req.headers.host || "").replace(/[^A-Za-z0-9.:-]/g, "")}`).replace(/\/+$/, "");
+        let invoice; try { invoice = await nowpayments.createInvoice({ order, description: `TradeMind ${PLANS[plan].identity} - 30 days`, ipnUrl: `${baseUrl}/api/billing/nowpayments/ipn`, successUrl: `${baseUrl}/app`, cancelUrl: `${baseUrl}/app` }); } catch { invoice = { ok: false, status: 0 }; }
+        if (!invoice.ok) { recordAudit({ req, user, event: "payment_provider_error", result: "FAILED", context: `nowpayments invoice HTTP ${invoice.status}` }); return send(res, 502, { error: "The payment provider is unavailable. Please try again or use another method.", code: "PAYMENT_PROVIDER_ERROR" }), true; }
+        order.provider = "nowpayments"; order.invoiceId = invoice.invoiceId; order.invoiceUrl = invoice.invoiceUrl; order.network = "NOWPayments"; order.asset = "USDT / BTC";
+      }
       event(order, "PENDING", "system", "awaiting payment");
       orders[order.id] = order; writeOrders(orders);
       recordAudit({ req, user, event: "payment_order_created", context: `${order.id} ${plan} ${method.id}` });
@@ -182,7 +203,7 @@ export function createBilling(h) {
     if (route.startsWith("/api/billing/orders/")) {
       const user = currentUser(req); if (!user) return send(res, 401, { error: "Authentication required." }), true;
       const id = idFrom(route, "/api/billing/orders/"); const orders = readOrders(); const order = orders[id];
-      if (!order || order.userId !== user.id) return send(res, 404, { error: "Order not found." }), true;
+      if (!order || order.userId !== user.id) { if (order) recordAudit({ req, user, event: "forbidden_resource_access", result: "DENIED", context: `order ${id}` }); return send(res, 404, { error: "Order not found." }), true; }
       if (expireIfNeeded(order)) writeOrders(orders);
       const action = route.split("/")[5] || "";
       if (!action && req.method === "GET") return send(res, 200, { order: publicOrder(order) }), true;
@@ -208,6 +229,35 @@ export function createBilling(h) {
     }
 
     // ----- Webhook fournisseur (récepteur signé générique : aucun fournisseur n'est connecté par défaut)
+    if (route === "/api/billing/nowpayments/ipn" && req.method === "POST") {
+      if (!nowpayments.configured()) return send(res, 503, { error: "Automatic payment not configured.", code: "PAYMENT_PROVIDER_NOT_CONFIGURED" }), true;
+      const raw = await rawBody(req);
+      if (!nowpayments.verifyIpn(raw, req.headers["x-nowpayments-sig"])) { notify("payment_anomaly", "WEBHOOK REJECTED", "NOWPayments: invalid or missing signature", {}); recordAudit({ req, user: null, event: "webhook_rejected", result: "DENIED", context: "nowpayments bad signature" }); return send(res, 401, { error: "Invalid signature.", code: "INVALID_SIGNATURE" }), true; }
+      let payload; try { payload = JSON.parse(raw); } catch { return send(res, 400, { error: "Invalid JSON." }), true; }
+      const orders = readOrders(); const order = orders[String(payload.order_id || "")];
+      const reject = (code, message, status = 422) => { notify("payment_anomaly", "PAYMENT ANOMALY", `${code}: ${String(payload.order_id || "?").slice(0, 24)}`, { orderId: order?.id || null, userId: order?.userId || null }); recordAudit({ req, user: null, event: "webhook_rejected", result: "DENIED", context: `nowpayments ${code}` }); return send(res, status, { error: message, code }), true; };
+      if (!order || order.provider !== "nowpayments") return reject("ORDER_NOT_FOUND", "Unknown order.", 404);
+      const user = readUsers()[order.userId]; if (!user) return reject("USER_NOT_FOUND", "Order user missing.", 404);
+      if (String(payload.price_currency || "").toLowerCase() !== "usd") return reject("CURRENCY_MISMATCH", "Currency does not match the order.");
+      if (money(payload.price_amount) !== money(order.amount)) return reject("AMOUNT_MISMATCH", "Amount does not match the order.");
+      const paymentId = String(payload.payment_id ?? ""); const status = String(payload.payment_status || "").toLowerCase();
+      if (!/^[0-9]{1,24}$/.test(paymentId)) return reject("INVALID_TRANSACTION", "Invalid payment id.");
+      if (status === "finished") {
+        // Revérification directe auprès du fournisseur : l'activation ne repose jamais sur le seul contenu reçu.
+        let check; try { check = await nowpayments.getPayment(paymentId); } catch { check = { ok: false }; }
+        if (!check.ok) return send(res, 502, { error: "Could not verify the payment with the provider; retry later.", code: "PAYMENT_PROVIDER_ERROR" }), true;
+        const p = check.payment || {};
+        if (String(p.payment_status || "").toLowerCase() !== "finished" || String(p.order_id || "") !== order.id || money(p.price_amount) !== money(order.amount) || String(p.price_currency || "").toLowerCase() !== "usd") return reject("PROVIDER_MISMATCH", "Provider check does not match the order.");
+        const result = await confirmOrder(req, order, user, `nowpayments:${paymentId}`, "nowpayments", "nowpayments");
+        if (!result.ok) { notify("payment_anomaly", "PAID BUT NOT ACTIVATED", `${order.id} is ${order.status} but NOWPayments reports payment ${paymentId} finished. Review manually.`, { orderId: order.id, userId: order.userId }); recordAudit({ req, user, event: "payment_paid_not_activated", result: "REVIEW", context: order.id }); return send(res, 200, { ok: true, activated: false, code: result.code }), true; }
+        return send(res, 200, { ok: true, duplicate: result.duplicate }), true;
+      }
+      if (status === "partially_paid") { notify("payment_anomaly", "PARTIAL PAYMENT", `${order.id}: paid ${String(payload.actually_paid ?? "?").slice(0, 20)} of ${String(payload.pay_amount ?? "?").slice(0, 20)} ${String(payload.pay_currency || "").slice(0, 10)}. Plan NOT activated.`, { orderId: order.id, userId: order.userId }); recordAudit({ req, user, event: "payment_partial", result: "REVIEW", context: order.id }); return send(res, 200, { ok: true, activated: false }), true; }
+      if (["confirming", "confirmed", "sending"].includes(status)) { if (["CREATED", "PENDING"].includes(order.status)) { event(order, "PAYMENT_DETECTED", "nowpayments", status); orders[order.id] = order; writeOrders(orders); } return send(res, 200, { ok: true }), true; }
+      if (status === "failed" || status === "expired") { if (!CONFIRMED_SET.has(order.status) && order.status !== "FAILED") { event(order, "FAILED", "nowpayments", status); orders[order.id] = order; writeOrders(orders); notify("payment_failed", "PAYMENT FAILED", order.id, { orderId: order.id, userId: order.userId }); } return send(res, 200, { ok: true }), true; }
+      if (status === "refunded") { const outcome = refund(req, order, user, "nowpayments"); return send(res, 200, { ok: true, ...outcome }), true; }
+      return send(res, 200, { ok: true, ignored: status.slice(0, 20) }), true;
+    }
     if (route === "/api/billing/webhook" && req.method === "POST") {
       if (!webhookConfigured()) return send(res, 503, { error: "Payment provider webhook not configured.", code: "PAYMENT_PROVIDER_NOT_CONFIGURED" }), true;
       const raw = await rawBody(req);
@@ -236,7 +286,7 @@ export function createBilling(h) {
       const filter = new URL(req.url, "http://x").searchParams.get("status") || "";
       const users = readUsers();
       const rows = Object.values(orders).filter(order => !filter || bucket(order.status) === filter).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 300).map(order => ownerRow(order, users));
-      return send(res, 200, { provider: { configured: webhookConfigured(), status: webhookConfigured() ? "WEBHOOK_CONFIGURED_UNVERIFIED" : "NOT_CONFIGURED", message: "Methods are manual: the Owner verifies funds, then confirms. No automatic provider is connected." }, methods: PAYMENT_METHODS.map(method => ({ ...method, mode: "MANUAL", status: "ACTIVE_MANUAL" })), revenue: revenue(orders), counts: { pending: Object.values(orders).filter(o => bucket(o.status) === "pending").length, confirmed: Object.values(orders).filter(o => bucket(o.status) === "confirmed").length, failed: Object.values(orders).filter(o => bucket(o.status) === "failed").length, refunded: Object.values(orders).filter(o => o.status === "REFUNDED").length }, transactions: rows }), true;
+      return send(res, 200, { provider: { configured: nowpayments.configured() || webhookConfigured(), automatic: nowpayments.configured(), sandbox: nowpayments.sandbox(), status: nowpayments.configured() ? (nowpayments.sandbox() ? "AUTOMATIC_SANDBOX" : "AUTOMATIC_CONFIGURED_UNVERIFIED") : webhookConfigured() ? "WEBHOOK_CONFIGURED_UNVERIFIED" : "NOT_CONFIGURED", message: nowpayments.configured() ? "Automatic crypto (NOWPayments) is configured; Airtel Money and direct deposits stay manual (Owner confirms)." : "Methods are manual: the Owner verifies funds, then confirms. No automatic provider is connected." }, methods: [...(nowpayments.configured() ? [NOWPAYMENTS_METHOD] : []), ...PAYMENT_METHODS.map(method => ({ ...method, mode: "MANUAL", status: "ACTIVE_MANUAL" }))], revenue: revenue(orders), counts: { pending: Object.values(orders).filter(o => bucket(o.status) === "pending").length, confirmed: Object.values(orders).filter(o => bucket(o.status) === "confirmed").length, failed: Object.values(orders).filter(o => bucket(o.status) === "failed").length, refunded: Object.values(orders).filter(o => o.status === "REFUNDED").length }, transactions: rows }), true;
     }
     if (route.startsWith("/api/owner/payments/") && req.method === "POST") {
       const owner = ownerRequired(req, res); if (!owner) return true;
@@ -298,5 +348,5 @@ export function createBilling(h) {
     return { ok: true, duplicate: false };
   }
 
-  return { handle, notifyOwnerPasswordChanged: user => notify("owner_security", "OWNER PASSWORD CHANGED", userLabel(user), { userId: user.id }), ownerExists, ownerAccountId, revenue: () => revenue(readOrders()), emailConfigured, webhookConfigured, OWNER_PASSWORD_MIN };
+  return { handle, notify, sendMail, notifyOwnerPasswordChanged: user => notify("owner_security", "OWNER PASSWORD CHANGED", userLabel(user), { userId: user.id }), ownerExists, ownerAccountId, revenue: () => revenue(readOrders()), emailConfigured, webhookConfigured, nowpaymentsConfigured: nowpayments.configured, OWNER_PASSWORD_MIN };
 }

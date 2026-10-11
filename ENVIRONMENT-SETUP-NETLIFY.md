@@ -131,3 +131,58 @@ The existing API routes remain:
 - No frontend action may simulate a paid subscription.
 
 Payment methods remain ready for Airtel Money RDC, USDT Ethereum/ERC-20, USDT BNB Smart Chain/BEP-20 and BTC Bitcoin, but no automatic activation occurs until a real provider, server-side verification and signed webhooks are configured.
+
+## DAN AI (OpenAI)
+- `OPENAI_API_KEY` : clé API OpenAI (secrète, Netlify → Environment variables, portée Functions). Sans elle, DAN répond « non activé ».
+- `DAN_MODEL` (optionnel) : modèle OpenAI, défaut `gpt-4o-mini`.
+Après ajout : redéployer (Deploys → Trigger deploy), puis Owner → État du système → `danAI` doit afficher CONFIGURED.
+
+## DAN AI avec Gemini (palier gratuit)
+- `GEMINI_API_KEY` : clé créée dans Google AI Studio (aistudio.google.com → Get API key). Secrète : à saisir uniquement dans Netlify.
+- `DAN_PROVIDER` (optionnel) : `gemini` ou `openai`. `DAN_MODEL` (optionnel) : nom exact du modèle.
+
+## Paiement crypto automatique (NOWPayments)
+- `NOWPAYMENTS_API_KEY` : clé API (secrète). `NOWPAYMENTS_IPN_SECRET` : secret IPN (secret). Les deux sont obligatoires, sinon la méthode reste cachée.
+- `NOWPAYMENTS_SANDBOX=1` : utilise le compte de TEST (api-sandbox.nowpayments.io) avec ses propres clés. Retirer cette variable en production réelle.
+- Adresse de notification à ne pas configurer chez NOWPayments à la main : elle est envoyée automatiquement à chaque facture (`<URL du site>/api/billing/nowpayments/ipn`).
+
+---
+
+# Mise à jour ULTIMATE MASTER RELEASE (noms de variables uniquement — jamais de valeurs ici)
+
+## Clés de stockage (Netlify Blobs)
+`users, sessions, audit, orders, notifications, config, limits, resets, ledger`
+(`limits`, `resets`, `ledger` sont nouvelles : limitation de débit persistante, jetons de récupération, registre mensuel des trades).
+
+## Variables d'environnement (serveur uniquement, à définir dans Netlify)
+
+| Nom | Rôle | État par défaut |
+|---|---|---|
+| `GEMINI_API_KEY` | DAN AI (Gemini) | NOT CONFIGURED — REQUIRES USER ACTION |
+| `DAN_MODEL` | modèle DAN (défaut `gemini-3.5-flash-lite`) | optionnel |
+| `DAN_PROVIDER`, `OPENAI_API_KEY` | alternative OpenAI | optionnel |
+| `DAN_GLOBAL_DAILY_MAX` | plafond global de requêtes DAN/jour (défaut 3000) | optionnel |
+| `NOWPAYMENTS_API_KEY` | paiement crypto automatique | NOT CONFIGURED — REQUIRES USER ACTION |
+| `NOWPAYMENTS_IPN_SECRET` | signature du webhook NOWPayments | NOT CONFIGURED — REQUIRES USER ACTION |
+| `NOWPAYMENTS_SANDBOX` | `1` pour le bac à sable | optionnel |
+| `PAYMENT_WEBHOOK_SECRET` | webhook générique HMAC-SHA256 | optionnel |
+| `OWNER_SETUP_TOKEN` | initialisation unique de l'Owner et récupération Owner | requis pour initialiser |
+| `EMAIL_PROVIDER_KEY`, `EMAIL_FROM`, `EMAIL_API_URL` | envoi réel d'e-mails (récupération, notifications) | NOT CONFIGURED — REQUIRES USER ACTION |
+| `OWNER_NOTIFY_EMAIL` | destinataire des notifications Owner | optionnel |
+| `PUBLIC_BASE_URL` | URL publique (liens de récupération, contrôle d'origine CSRF) | recommandé |
+| `TM_BLOBS_STORE` | nom du store Blobs | optionnel |
+| `TM_COOKIE_SECURE` | force le flag Secure | optionnel (auto en production) |
+| `TM_TRUST_XFF` | **tests locaux uniquement** — ne jamais l'activer en production | — |
+
+## Sans fournisseur d'e-mail
+Aucun e-mail n'est simulé. « Mot de passe oublié » passe en mode **ADMIN_ASSISTED** : l'Owner génère un lien à usage unique (30 min) depuis l'onglet Users et le transmet lui-même. Récupération de l'Owner : `POST /api/owner/recover` avec `OWNER_SETUP_TOKEN`.
+
+## Notes de migration
+- Les sessions sont désormais stockées sous une clé hachée : **les utilisateurs déjà connectés devront se reconnecter une fois** après le déploiement.
+- Les mots de passe anciens sont vérifiés puis migrés automatiquement vers scrypt à la connexion suivante.
+
+## Recommandation
+`@netlify/blobs` est figé à 8.2.0 (non modifié : npm indisponible ici, donc non testable). L'unicité atomique d'e-mail/Owner utilise `onlyIfNew` si la version le supporte ; sinon repli sur un marqueur local + dédoublonnage (non atomique entre instances). **Recommandé : mettre à jour `@netlify/blobs` puis tester sur le site réel** (NOT TESTED).
+
+## Vérifier quelle version est en ligne
+`/build-info.json` donne `sourceSha256` ; comparer avec `node scripts/source-hash.mjs` sur le dépôt.
