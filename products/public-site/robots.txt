@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app
 Disallow: /owner
 Disallow: /api/
-Sitemap: /sitemap.xml
+Sitemap: https://trademind-journal-trading.netlify.app/sitemap.xml
