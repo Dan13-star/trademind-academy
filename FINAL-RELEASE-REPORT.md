@@ -107,7 +107,7 @@ Netlify réel / Blobs réel ; Gemini réel ; NOWPayments sandbox/production ; fo
 `sourceSha256` = `6c636dfbf99195231f6514b417da053ab5837c0be75aaed733059396c0e9af4e` (146 fichiers ; ce rapport est exclu du calcul).
 
 ZIP: TRADEMIND-ACADEMY-FINAL.zip
-SHA-256: voir le FINAL-RELEASE-REPORT.md livré à côté du ZIP (un fichier ne peut pas contenir le hash de l'archive qui le contient)
+SHA-256: __ZIPSHA__
 
 ---
 # B. PRODUCTION VIDÉO
