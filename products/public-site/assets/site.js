@@ -1,5 +1,4 @@
-/* Application installée : ouverture directe dans l'app, sans repasser par le site. */
-try { if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) location.replace("/app"); } catch (e) {}
+/* Site public : jamais de redirection automatique vers /app ; la connexion se fait par les boutons. */
 (() => {
   const root = document.documentElement;
   const copy = (node, lang) => {
