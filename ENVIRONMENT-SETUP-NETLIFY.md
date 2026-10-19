@@ -186,3 +186,16 @@ Aucun e-mail n'est simulé. « Mot de passe oublié » passe en mode **ADMIN_ASS
 
 ## Vérifier quelle version est en ligne
 `/build-info.json` donne `sourceSha256` ; comparer avec `node scripts/source-hash.mjs` sur le dépôt.
+
+---
+
+# Mise à jour UNIFICATION WEB + MOBILE (synchronisation)
+
+## Nouveautés serveur
+- **Store `journal`** (Netlify Blobs, clé `journal`) : trades, plans et réglages synchronisés de tous les comptes. Chargé uniquement pour les routes `/api/sync/*` et `/api/account/delete`. Limite connue : un seul JSON pour tous les utilisateurs (à découper par compte si la base grossit beaucoup).
+- **Routes** : `POST /api/sync/push`, `GET /api/sync/state?since=…`. Le mode démo est refusé (409). Les quotas du plan passent par le registre partagé (`ledger`).
+- **Authentification mobile** : jeton Bearer (= session serveur) émis seulement pour l'en-tête `x-tm-client: mobile` + origine autorisée (`https://localhost`, `capacitor://localhost`, + `MOBILE_ALLOWED_ORIGINS`). OWNER impossible sur mobile.
+- **Fichier ajouté** `pw-eye.js` (bouton afficher/masquer le mot de passe), copié par `npm run netlify:build`.
+
+## Variables à définir
+Voir `.env.example` (noms uniquement). Obligatoire pour le compte OWNER : `OWNER_SETUP_TOKEN`. Recommandé : `PUBLIC_BASE_URL`.

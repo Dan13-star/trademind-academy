@@ -10,7 +10,7 @@ const maskEmail = email => { const [name = "", domain = ""] = String(email || ""
 const clean = (value, max) => (typeof value === "string" ? value.normalize("NFKC").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 export function createAccounts(h) {
-  const { send, body, currentUser, sessionId, sessionKey, readUsers, writeUsers, readSessions, writeSessions, readResets, writeResets, readLedger, writeLedger, readOrders, writeOrders,
+  const { isMobile, purgeJournal, send, body, currentUser, sessionId, sessionKey, readUsers, writeUsers, readSessions, writeSessions, readResets, writeResets, readLedger, writeLedger, readOrders, writeOrders,
     recordAudit, roleFor, safeUser, effectiveMembership, PLANS, startSession, clearSessionCookies, limitHit, limitCount, limitFail, limitClear, tooMany, claimUnique, releaseClaim, billing, ownerRequired, clientIp } = h;
 
   const wantsFrench = (input, req) => input?.language === "fr" || (input?.language !== "en" && /^fr/i.test(String(req.headers["accept-language"] || "")));
@@ -20,6 +20,9 @@ export function createAccounts(h) {
   const isHttps = req => Boolean(process.env.NETLIFY_FUNCTION) || String(req.headers["x-forwarded-proto"] || "").startsWith("https");
   const revokeUserSessions = (userId, exceptKey = null) => { const sessions = readSessions(); let count = 0; for (const [key, record] of Object.entries(sessions)) if (record.userId === userId && key !== exceptKey) { delete sessions[key]; count += 1; } if (count) writeSessions(sessions); return count; };
   const purgeResets = (resets, userId = null) => { const now = Date.now(); for (const [key, record] of Object.entries(resets)) if (record.expiresAt <= now || record.usedAt || (userId && record.userId === userId)) delete resets[key]; return resets; };
+
+  // Web : cookie HttpOnly. Mobile : le même identifiant de session (haché côté serveur) est renvoyé UNE fois dans le corps, jamais de cookie.
+  const authOut = (res, req, user) => { const cookies = startSession(req, user); if (isMobile(req)) return send(res, 200, { user: safeUser(user), token: cookies.sid, tokenType: "Bearer", expiresInSeconds: cookies.maxAgeSeconds }); return send(res, 200, { user: safeUser(user) }, { "set-cookie": cookies }); };
 
   async function handle(route, req, res) {
     // ---------------- Inscription ----------------
@@ -39,7 +42,7 @@ export function createAccounts(h) {
       const now = new Date().toISOString();
       users[id] = { id, tradeMindId: h.tradeMindId(), email, firstName: clean(input.firstName, 60), lastName: clean(input.lastName, 60), country: clean(input.country, 80), language: input.language === "fr" ? "fr" : "en", role: "USER", ...hashPassword(password), plan: "FREE", subscription_status: "active", createdAt: now, lastActivityAt: now };
       writeUsers(users); recordAudit({ req, user: users[id], event: "signup", context: `language=${users[id].language}` });
-      return send(res, 200, { user: safeUser(users[id]) }, { "set-cookie": startSession(req, users[id]) }), true;
+      return authOut(res, req, users[id]), true;
     }
 
     // ---------------- Connexion ----------------
@@ -57,7 +60,8 @@ export function createAccounts(h) {
       const now = new Date().toISOString(); if (check.upgrade) Object.assign(user, hashPassword(password));
       user.lastLoginAt = now; user.lastActivityAt = now; users[user.id] = user; writeUsers(users);
       recordAudit({ req, user, event: owner ? "owner_login" : "login_success" });
-      return send(res, 200, { user: safeUser(user) }, { "set-cookie": startSession(req, user) }), true;
+      if (isMobile(req) && roleFor(user) === "OWNER") { recordAudit({ req, user, event: "owner_login", result: "DENIED", context: "owner is web-only" }); return send(res, 403, { error: "The Owner account signs in on the web Owner center only.", code: "OWNER_WEB_ONLY" }), true; }
+      return authOut(res, req, user), true;
     }
 
     // ---------------- Déconnexion (révocation côté serveur) ----------------
@@ -172,6 +176,7 @@ export function createAccounts(h) {
       if (touched) writeOrders(orders);
       revokeUserSessions(user.id); const users = readUsers(); delete users[user.id]; writeUsers(users);
       const ledger = readLedger(); if (ledger[user.id]) { delete ledger[user.id]; writeLedger(ledger); }
+      purgeJournal?.(user.id);
       await releaseClaim("email", normalizeEmail(user.email));
       recordAudit({ req, user, event: "account_deleted", context: user.tradeMindId || "" });
       return send(res, 200, { ok: true }, { "set-cookie": clearSessionCookies(req) }), true;
@@ -190,7 +195,7 @@ export function createAccounts(h) {
       if (slot.ids.includes(tradeId)) return send(res, 200, { ok: true, duplicate: true, ...usage() }), true; // idempotent : un nouvel essai ne consomme rien
       if (cap !== null && slot.n >= cap) { recordAudit({ req, user, event: "trade_limit_reached", result: "DENIED", context: `${PLANS[plan]?.identity} ${slot.n}/${cap}` }); return send(res, 403, { error: "Monthly trade limit reached for your plan.", code: "TRADE_LIMIT_REACHED", ...usage() }), true; }
       if (slot.ids.length < 600) slot.ids.push(tradeId); slot.n += 1;
-      const previous = new Date(); previous.setUTCMonth(previous.getUTCMonth() - 1); const keepMonths = new Set([month, previous.toISOString().slice(0, 7)]);
+      const cutoff = new Date(); cutoff.setUTCMonth(cutoff.getUTCMonth() - 24); const cutoffMonth = cutoff.toISOString().slice(0, 7); const keepMonths = { has: key => key >= cutoffMonth };
       ledger[user.id] = Object.fromEntries(Object.entries({ ...mine, [month]: slot }).filter(([key]) => keepMonths.has(key))); writeLedger(ledger);
       return send(res, 200, { ok: true, duplicate: false, ...usage() }), true;
     }

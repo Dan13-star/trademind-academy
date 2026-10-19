@@ -13,7 +13,10 @@ const loadApi = () => (apiPromise ??= import("../../server/app.mjs").then(mod =>
 
 const localDir = process.env.TM_BLOBS_LOCAL_DIR || "";
 let remoteStore = null;
-const keys = ["users", "sessions", "audit", "orders", "notifications", "config", "limits", "resets", "ledger"];
+const baseKeys = ["users", "sessions", "audit", "orders", "notifications", "config", "limits", "resets", "ledger"];
+// Le journal (trades, plans, réglages synchronisés) n'est chargé que pour les routes qui l'utilisent.
+let keys = baseKeys;
+const needsJournal = pathname => /^\/(\.netlify\/functions\/api)?\/?(api\/)?(sync(\/|$)|account\/delete$)/.test(pathname);
 const localPath = key => path.join(localDir, `${key}.json`);
 
 const getValue = async key => {
@@ -144,8 +147,9 @@ export default async function handler(request) {
   const api = await loadApi();
   if (!localDir) remoteStore = getStore({ name: process.env.TM_BLOBS_STORE || "trademind-data", consistency: "strong" });
   installClaims();
-  await hydrate();
   const url = new URL(request.url);
+  keys = needsJournal(url.pathname) ? [...baseKeys, "journal"] : baseKeys;
+  await hydrate();
   const method = request.method || "GET";
   const body = method === "GET" || method === "HEAD" ? "" : await request.text();
   const req = requestFor({ httpMethod: method, path: url.pathname, rawQuery: url.search.slice(1), headers: Object.fromEntries(request.headers), body, isBase64Encoded: false });
