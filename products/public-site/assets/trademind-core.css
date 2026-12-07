@@ -1,0 +1,386 @@
+/* ==========================================================================
+   TRADEMIND ACADEMY — CORE DESIGN SYSTEM (Graphite + Copper + Ivory)
+   Shared foundation across Public Site (/), Trading Workspace (/app), and Owner Center (/owner).
+   ========================================================================== */
+
+:root {
+  /* --- Graphite + Warm Copper + Ivory Design System Tokens --- */
+  --tm-black: #0C0D11;          /* Deep mineral graphite */
+  --tm-black-2: #12151B;        /* Primary workspace background */
+  --tm-graphite: #161922;       /* Surface cards / panels */
+  --tm-graphite-2: #1F2430;     /* Elevated surfaces / hover */
+  --tm-graphite-3: #282E3E;     /* Active / focus state */
+  --tm-line: rgba(255, 255, 255, 0.08);
+  --tm-line-strong: rgba(255, 255, 255, 0.16);
+
+  /* Typography Colors */
+  --tm-text: #F5F2EB;           /* Warm Ivory primary text */
+  --tm-silver: #A4ACB9;         /* Muted silver secondary text (AA compliant > 5:1 on #0C0D11) */
+  --tm-muted: #7A8494;          /* Metadata / labels (AA compliant > 4.5:1 on #0C0D11) */
+  --tm-ivory: #F5F2EB;
+  --tm-ivory-warm: #FAF8F5;
+
+  /* Functional Accents */
+  --tm-copper: #B47748;         /* Warm Copper brand accent */
+  --tm-copper-bright: #C68A5B;  /* Hover / highlight copper */
+  --tm-copper-deep: #9E6032;    /* High contrast copper for light mode */
+  --tm-copper-soft: rgba(180, 119, 72, 0.12);
+  --tm-copper-border: rgba(180, 119, 72, 0.35);
+
+  /* P&L Performance Colors */
+  --tm-gain: #38B27C;           /* Muted sage emerald (positive trades) */
+  --tm-loss: #D9534F;           /* Muted brick crimson (negative trades) */
+  --tm-warn: #D4A348;           /* Muted warm gold (break-even / caution) */
+
+  /* Aliases for legacy cyan/blue to adopt the copper aesthetic */
+  --tm-cyan: var(--tm-copper);
+  --tm-cyan-strong: var(--tm-copper-bright);
+
+  /* Typography Stack */
+  --tm-serif: 'Cormorant Garamond', 'Instrument Serif', Georgia, serif;
+  --tm-sans: 'Space Grotesk', 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --tm-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Geometry & Rhythm */
+  --tm-r: 6px;
+  --tm-r-lg: 12px;
+  --tm-s1: 4px; --tm-s2: 8px; --tm-s3: 12px; --tm-s4: 16px; --tm-s5: 24px; --tm-s6: 32px; --tm-s7: 48px;
+
+  /* Motion */
+  --tm-ease: cubic-bezier(.22, .8, .24, 1);
+  --tm-t-fast: .15s;
+  --tm-t: .26s;
+  --tm-t-slow: .45s;
+}
+
+/* ---------- Thème NUIT (défaut) : Graphite + Copper + Ivory ---------- */
+html:root, html[data-theme="night"] {
+  color-scheme: dark;
+
+  /* Public site */
+  --bg: var(--tm-black);
+  --surface: var(--tm-graphite);
+  --surface-elevated: var(--tm-graphite-2);
+  --text-primary: var(--tm-text);
+  --text-secondary: var(--tm-silver);
+  --border: var(--tm-line-strong);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --accent: var(--tm-copper);
+  --accent-text: var(--tm-copper-bright);
+  --accent-strong: var(--tm-copper-bright);
+  --accent-soft: var(--tm-copper-soft);
+  --on-accent: #0C0D11;
+  --success: var(--tm-gain);
+  --warning: var(--tm-warn);
+  --danger: var(--tm-loss);
+  --success-text: var(--tm-gain);
+  --warning-text: var(--tm-warn);
+  --shadow: 0 0 0 1px var(--tm-line), 0 24px 60px -30px rgba(0, 0, 0, .85);
+  --serif: var(--tm-serif);
+  --sans: var(--tm-sans);
+
+  /* Plan badges */
+  --plan-foundation: var(--tm-silver);
+  --plan-ascend: var(--tm-copper);
+  --plan-apex: #D0935A;
+  --plan-sovereign: #E0BA72;
+
+  /* Application legacy tokens */
+  --surf: var(--tm-graphite);
+  --surf2: var(--tm-graphite-2);
+  --bd: var(--tm-line-strong);
+  --line: var(--tm-line);
+  --tx: var(--tm-text);
+  --txm: var(--tm-silver);
+  --pri: var(--tm-silver);
+  --acc: var(--tm-copper);
+  --acc2: var(--tm-copper-bright);
+  --ok: var(--tm-gain);
+  --bad: var(--tm-loss);
+  --warn: var(--tm-warn);
+  --glow: var(--tm-copper-soft);
+  --glow2: rgba(180, 119, 72, 0.08);
+  --radius-lg: var(--tm-r);
+  --radius-xl: var(--tm-r-lg);
+  --shadow-soft: 0 12px 32px rgba(0, 0, 0, .4);
+  --shadow-deep: 0 30px 70px -25px rgba(0, 0, 0, .85);
+  --fh: var(--tm-serif);
+  --fd: var(--tm-serif);
+  --fb: var(--tm-sans);
+  --fm: var(--tm-mono);
+
+  /* Owner legacy tokens */
+  --surface2: var(--tm-graphite-2);
+  --text: var(--tm-text);
+  --muted: var(--tm-muted);
+  --accent2: var(--tm-copper-bright);
+  --good: var(--tm-gain);
+  --display: var(--tm-serif);
+}
+
+/* ---------- Thème JOUR : Warm Ivory Paper ---------- */
+html[data-theme="day"] {
+  color-scheme: light;
+
+  /* Public site */
+  --bg: #FAF8F5;               /* Warm ivory paper */
+  --surface: #FFFFFF;          /* Pure crisp white card */
+  --surface-elevated: #F2EFE9; /* Subtle warm grey */
+  --text-primary: #14171D;     /* Deep charcoal text (AA compliant > 16:1 on #FAF8F5) */
+  --text-secondary: #525866;   /* Secondary text (AA compliant > 6.8:1 on #FAF8F5) */
+  --border: rgba(20, 24, 30, 0.10);
+  --border-strong: rgba(20, 24, 30, 0.22);
+  --accent: var(--tm-copper-deep); /* #9E6032 deep copper for high contrast */
+  --accent-text: #874F26;
+  --accent-strong: #874F26;
+  --accent-soft: rgba(158, 96, 50, 0.10);
+  --on-accent: #FFFFFF;
+  --success: #208759;
+  --warning: #A06F1E;
+  --danger: #C0392B;
+  --success-text: #208759;
+  --warning-text: #A06F1E;
+  --shadow: 0 0 0 1px rgba(20, 24, 30, 0.08), 0 20px 45px -25px rgba(20, 24, 30, 0.2);
+  --serif: var(--tm-serif);
+  --sans: var(--tm-sans);
+
+  /* Plan badges */
+  --plan-foundation: #525866;
+  --plan-ascend: #9E6032;
+  --plan-apex: #874F26;
+  --plan-sovereign: #785012;
+
+  /* Application legacy tokens */
+  --surf: #FFFFFF;
+  --surf2: #F2EFE9;
+  --bd: rgba(20, 24, 30, 0.12);
+  --line: rgba(20, 24, 30, 0.08);
+  --tx: #14171D;
+  --txm: #525866;
+  --pri: #525866;
+  --acc: var(--tm-copper-deep);
+  --acc2: var(--tm-copper);
+  --ok: #208759;
+  --bad: #C0392B;
+  --warn: #A06F1E;
+  --glow: rgba(158, 96, 50, 0.08);
+  --glow2: rgba(158, 96, 50, 0.04);
+  --shadow-soft: 0 12px 30px rgba(0, 0, 0, .08);
+  --shadow-deep: 0 26px 60px -20px rgba(20, 24, 30, 0.22);
+
+  /* Owner legacy tokens */
+  --surface2: #F2EFE9;
+  --text: #14171D;
+  --muted: #5E6573;
+  --accent2: #874F26;
+  --good: #208759;
+}
+
+/* ---------- Base Typographique ---------- */
+html body {
+  font-family: var(--tm-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  background-image: none;
+}
+
+h1, h2, h3, .hero h1, .statement h2, .section h2, .final-cta h2, .owner-topbar h1, .panel h2 {
+  font-family: var(--tm-serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+/* Chiffres financiers tabulaires mono */
+.num, .price, .stat-val, .sr-metrics, .big, .kpi, .hero-card-stats strong, .preview-balance strong, .preview-footer b,
+td.num, .mono, [data-num], .tm-num, .owner-kpi b, .metric b, .metric strong {
+  font-family: var(--tm-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Libellés techniques */
+.eyebrow, .stat-label, .sr-label, .lbl, .glabel, .card-top, .plan-code, .micro, small.k, .tm-label {
+  font-family: var(--tm-mono);
+  font-size: max(11px, 0.72rem);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+/* ---------- Surfaces & Cartes ---------- */
+:where(.panel, .card, .chartcard, .pro-chart-card, .pc-panel, .statrow2, .plan-card, .preview-window, .hero-card-main, .node,
+       .payment-method, .method-loading, .intelligence-panel, .engine, .engine-master, .block, .detrow, .tm-card) {
+  border-radius: var(--tm-r);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* Boutons & Contrôles */
+:where(.btn, .button, button.primary, .iconbtn, .lang, .theme, .mobile-menu, input, select, textarea, .tabs button, .tabs .on) {
+  border-radius: var(--tm-r);
+}
+
+.btn, .button {
+  font-family: var(--tm-sans);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 600;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  transition: background var(--tm-t-fast) var(--tm-ease),
+              border-color var(--tm-t-fast) var(--tm-ease),
+              color var(--tm-t-fast) var(--tm-ease),
+              transform var(--tm-t-fast) var(--tm-ease),
+              box-shadow var(--tm-t) var(--tm-ease);
+}
+
+/* Bouton primaire : cuivre chaleureux, texte contrasté */
+.btn.primary, .button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+  font-weight: 700;
+  box-shadow: 0 4px 14px var(--accent-soft);
+}
+
+.btn.primary:hover, .button.primary:hover {
+  transform: translateY(-1px);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  box-shadow: 0 6px 20px var(--accent-soft);
+}
+
+.btn.primary:active, .button.primary:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* Boutons ghost / outline */
+.btn:not(.primary):hover, .button.ghost:hover, .button.outline:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  background: var(--accent-soft);
+}
+
+.btn:disabled, .button:disabled, .btn[aria-disabled="true"] {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input, select, textarea {
+  background: var(--tm-black-2);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: var(--tm-sans);
+  font-size: 14px;
+}
+
+html[data-theme="day"] input, html[data-theme="day"] select, html[data-theme="day"] textarea {
+  background: #FFFFFF;
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* ---------- En-têtes de process (.sechead / .tm-rule) ---------- */
+.sechead, .tm-rule {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  margin-bottom: 20px;
+}
+
+.sechead .idx, .tm-rule > b {
+  font-family: var(--tm-mono);
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.sechead h2, .tm-rule > span {
+  font-family: var(--tm-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.sechead .rule, .tm-rule::after {
+  content: "";
+  flex: 1;
+  height: 4px;
+  min-width: 16px;
+  background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 12px);
+}
+
+/* Couleurs de résultat fonctionnelles */
+.up, .gain, .pos { color: var(--success); }
+.down, .loss, .neg { color: var(--danger); }
+.be, .neutral { color: var(--warning); }
+
+/* Tableaux financiers */
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th {
+  font-family: var(--tm-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+}
+
+td {
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--tm-line);
+  padding: 12px;
+  font-size: 13.5px;
+}
+
+tr:hover td {
+  background: var(--surface-elevated);
+}
+
+/* Scrollbars sobres */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tm-copper-border) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
