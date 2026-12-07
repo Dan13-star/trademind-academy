@@ -1,0 +1,122 @@
+/* TRADEMIND — application v2 : échelle compacte, tableaux en cartes sur téléphone. Présentation seulement. */
+:root{--tm-serif:'Chakra Petch','Hanken Grotesk',system-ui,sans-serif}
+h1,h2,h3{font-family:var(--tm-serif)}
+@media(max-width:640px){
+ h1,.hero h1{font-size:clamp(20px,5.8vw,24px)!important;letter-spacing:-.3px!important;line-height:1.12!important}
+ .heroval{font-size:30px!important;letter-spacing:-1px!important}
+ .orb-core b{font-size:34px!important;letter-spacing:-1px!important}
+ .engine-master .em-score{font-size:38px!important;letter-spacing:-1.5px!important}
+ .confluence-score{font-size:24px!important}
+ .tm-statement{font-size:14px!important;line-height:1.45!important}
+ table.tm-stack{min-width:0!important;width:100%;display:block}
+ table.tm-stack thead{display:none}
+ table.tm-stack tbody,table.tm-stack tr{display:block}
+ table.tm-stack tr{padding:10px 12px;margin:0 0 8px;border:1px solid var(--tm-line);border-radius:10px;background:var(--surf)}
+ table.tm-stack td{display:flex;justify-content:space-between;gap:12px;padding:4px 0!important;border:0!important;font-size:13px;white-space:normal!important;text-align:right}
+ table.tm-stack td::before{content:attr(data-label);color:var(--tm-muted);font-size:11px;text-align:left;flex:none}
+ table.tm-stack td:empty{display:none}
+ button,.btn,a.button{min-height:44px}}
+
+/* Menu : rail compact à gauche (téléphone et tablette), icônes alignées */
+#tm-rail .rail-item svg{width:18px;height:18px;opacity:1;stroke-width:1.7}
+.rail-glide{position:absolute;left:0;top:0;border-radius:12px;background:var(--tm-cyan);transition:transform .45s cubic-bezier(.34,1.25,.4,1),width .3s,height .3s;pointer-events:none;z-index:0}
+#tm-rail .rail-item{position:relative;z-index:1}
+#tm-rail .rail-item.on{background:transparent!important;color:#04140C!important}
+#tm-rail .rail-toggle{display:none}
+
+#tm-rail{display:none!important}
+@media(max-width:1099px){
+ #tm-rail::-webkit-scrollbar{display:none}
+ #tm-rail .rail-brand,#tm-rail .rail-search,#tm-rail .rail-head,#tm-rail .rail-plan,#tm-rail .rail-foot,#tm-rail .rail-group>small{display:none!important}
+ #tm-rail .rail-group,#tm-rail .rail-body,#tm-rail .rail-group.shut .rail-body{display:contents!important}
+ #tm-rail .rail-toggle{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;border:0;border-radius:12px;background:transparent;color:var(--tm-silver,#a9b6cc)}
+ #tm-rail .rail-item{width:40px;min-height:40px;height:40px;padding:0;justify-content:center;border-radius:12px;font-size:0;gap:0;flex:none}
+ #tm-rail .rail-item span{display:none}
+ #tm-rail.open{width:min(236px,72vw);align-items:stretch;border-radius:22px}
+ #tm-rail.open .rail-item{width:100%;justify-content:flex-start;gap:12px;padding:0 11px;font-size:13px}
+ #tm-rail.open .rail-item span{display:inline}
+ #tm-rail.open .rail-toggle{justify-content:flex-start;padding:0 11px}}
+@media(prefers-reduced-motion:reduce){.rail-glide{transition:none}}
+
+#tm-rail .rail-item{display:flex!important;flex-direction:row!important;align-items:center;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--tx,#e8edf3)}
+#tm-rail .rail-item span{white-space:nowrap;text-align:left}
+#tm-rail .rail-item.on{color:#04140C!important}
+[data-theme=day] #tm-rail .rail-item.on{color:#fff!important}
+
+@media(min-width:1100px){#tm-rail .rail-foot{background:var(--tm-black-2,#0a1022)!important;z-index:3;bottom:-16px;box-shadow:0 -14px 14px var(--tm-black-2,#0a1022)}#tm-rail { display: none !important; }}
+
+/* Fiches de plans : ligne « Tout X, plus : » discrète */
+.tm-feature-list li.inherit{list-style:none;color:var(--txm);font-size:12px;letter-spacing:.04em;opacity:.85}
+.tm-feature-list li.inherit::before{content:none!important}
+
+/* titres sans règle propre : valeurs du navigateur trop grandes */
+h2{font-size:clamp(18px,5vw,21px)}
+h3{font-size:16px}
+h4{font-size:14px}
+
+/* ===== Taille du texte : titres et chiffres réduits (sans toucher aux champs de saisie ni à Dan) ===== */
+.sname{font-size:14px!important}
+h1{font-size:clamp(20px, 3.91vw, 27px)!important}
+.empty h3{font-size:17.5px!important}
+.stat-val{font-size:17px!important}
+.heroval{font-size:clamp(31px, 8.5vw, 51.5px)!important}
+.calcbox .cv{font-size:14px!important}
+.smcscore .sv{font-size:22px!important}
+.confluence-score{font-size:24px!important}
+.ringwrap .inner b{font-size:19.5px!important}
+.tcard h4{font-size:16.5px!important}
+.tcgrid div b{font-size:14px!important}
+.modal h3{font-size:15px!important}
+@media (max-width: 899px){.stat-val{font-size:16px!important}}
+@media (max-width: 420px){.heroval{font-size:30.5px!important}}
+.pro-kpi strong{font-size:17px!important}
+.pc-kpi strong{font-size:16px!important}
+@media (max-width: 700px){.pc-kpi strong{font-size:14px!important}}
+.tm-statement{font-size:clamp(15px, 2.21vw, 21px)!important}
+.orb-core b{font-size:clamp(30.5px, 8.5vw, 40.5px)!important}
+.lcell b{font-size:15px!important}
+.stream-stat b{font-size:14px!important}
+.engine-master .em-score{font-size:40.5px!important}
+.engine-master .em-score small{font-size:16px!important}
+.engine-valid b{font-size:17px!important}
+.tm-statement{font-size:clamp(12px, 1.23vw, 14px)!important}
+.tcard h4{font-size:14px!important}
+@media (max-width: 899px){.hero h1{font-size:clamp(22.5px, 6.97vw, 30.5px)!important}}
+@media (max-width: 899px){.stat-val{font-size:14px!important}}
+@media (max-width: 899px){.pc-kpi strong, .pro-kpi strong{font-size:14px!important}}
+@media (max-width: 420px){.hero h1{font-size:23px!important}}
+@media (max-width: 420px){.stat-val{font-size:14px!important}}
+@media (max-width: 420px){.section-heading h2, .sechead h2{font-size:16px!important}}
+.sname{font-size:14.5px!important}
+.calcbox .cv{font-size:14.5px!important}
+.pc-kpi strong{font-size:14.5px!important}
+.stream-stat b{font-size:14.5px!important}
+.tcard h4{font-size:14.5px!important}
+.stat-val{font-size:14.5px!important}
+.pc-kpi strong, .pro-kpi strong{font-size:14.5px!important}
+@media (max-width: 640px){h1, .hero h1{font-size:clamp(17px, 4.93vw, 20px)!important}}
+@media (max-width: 640px){.heroval{font-size:24px!important}}
+@media (max-width: 640px){.orb-core b{font-size:27px!important}}
+@media (max-width: 640px){.engine-master .em-score{font-size:30.5px!important}}
+@media (max-width: 640px){.confluence-score{font-size:20px!important}}
+#tm-auth-card h1{font-size:18.5px!important}
+.tm-demo-stat strong{font-size:16px!important}
+.tm-name{font-size:20px!important}
+.tm-rank strong{font-size:15px!important}
+.tm-console-stat strong{font-size:17.5px!important}
+.tm-builder-total strong{font-size:17px!important}
+@media (max-width: 700px){.tm-name{font-size:18.5px!important}}
+.tm-context-btn .tm-flag{font-size:14px!important}
+.tm-context-btn .tm-theme-icon{font-size:14px!important}
+.tm-security-grid strong, .tm-uc-stat-grid strong{font-size:14px!important}
+@media (max-width: 700px){.tm-uc-card strong{font-size:17px!important}}
+
+body{font-size:15px}
+p{font-size:14.5px}
+
+/* ===== Petits écrans : en-têtes de section et sélecteurs de courbes ne débordent plus ===== */
+.sechead{flex-wrap:wrap;row-gap:10px}
+.sechead h2{white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sechead .rule{flex:1 1 24px;min-width:0}
+.multitoggle,#curveTabs{flex-wrap:wrap;max-width:100%}
+@media(max-width:520px){.sechead .rule{display:none}}
