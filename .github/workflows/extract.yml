@@ -1,44 +1,79 @@
-name: Extract project
+name: Extract TradeMind ZIP
+
 on:
+  push:
   workflow_dispatch:
+
 permissions:
   contents: write
-concurrency:
-  group: extract-project
-  cancel-in-progress: false
+
 jobs:
   extract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout current branch
+        uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: Extraire le ZIP le plus recent
+          ref: ${{ github.ref_name }}
+
+      - name: Extract the uploaded TradeMind archive
+        shell: bash
         run: |
-          set -e
-          ZIP=$(for z in *.zip; do [ -f "$z" ] && echo "$(git log -1 --format=%ct -- "$z") $z"; done | sort -n | tail -n1 | cut -d' ' -f2-)
-          [ -n "$ZIP" ] || { echo "ERREUR: aucun ZIP a la racine du depot"; exit 1; }
-          echo "ZIP utilise: $ZIP"
-          rm -rf /tmp/x && mkdir /tmp/x
-          unzip -q "$ZIP" -d /tmp/x
-          TOML=$(find /tmp/x -name netlify.toml -not -path '*/node_modules/*' | awk '{print length, $0}' | sort -n | head -n1 | cut -d' ' -f2-)
-          [ -n "$TOML" ] || { echo "ERREUR: netlify.toml introuvable dans le ZIP"; exit 1; }
-          ROOT=$(dirname "$TOML")
-          [ -f "$ROOT/package.json" ] && [ -f "$ROOT/server/billing.mjs" ] || { echo "ERREUR: package.json ou server/billing.mjs introuvable"; exit 1; }
-          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name "$ZIP" -exec rm -rf {} +
-          cp -a "$ROOT"/. .
-          rm -rf .github.zipcopy
-          test -f products/application/public/ui.js && echo "OK: ui.js present"
-      - name: Enregistrer et envoyer
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import shutil
+
+          candidates = sorted(Path(".").glob("TRADEMIND-ACADEMY-WEB-V1.2-FINAL*.zip"))
+          if not candidates:
+              print("No TradeMind V1.2 ZIP found; nothing to extract.")
+              raise SystemExit(0)
+          if len(candidates) != 1:
+              raise SystemExit(
+                  f"Expected exactly one TradeMind V1.2 ZIP at repository root; found: "
+                  f"{[p.name for p in candidates]}"
+              )
+
+          archive = candidates[0]
+          root = Path(".").resolve()
+
+          with ZipFile(archive) as zf:
+              for item in zf.infolist():
+                  name = item.filename
+                  rel = PurePosixPath(name)
+
+                  if rel.is_absolute() or ".." in rel.parts:
+                      raise SystemExit(f"Unsafe path in ZIP: {name}")
+
+                  # Keep the workflow that performs this extraction.
+                  if rel.parts[:2] == (".github", "workflows") and rel.name == "extract.yml":
+                      continue
+
+                  target = (root / Path(*rel.parts)).resolve()
+                  if root not in target.parents and target != root:
+                      raise SystemExit(f"Unsafe destination in ZIP: {name}")
+
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                      continue
+
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(item) as src, target.open("wb") as dst:
+                      shutil.copyfileobj(src, dst)
+
+          archive.unlink()
+          print(f"Extracted {archive.name} and removed the uploaded ZIP.")
+          PY
+
+      - name: Commit extracted files
+        shell: bash
         run: |
-          git config user.name "extract-bot"
-          git config user.email "extract-bot@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet && { echo "Aucun changement"; exit 0; }
-          git commit -q -m "Extract TradeMind project"
-          for i in 1 2 3 4 5; do
-            git pull --rebase -X theirs origin main || true
-            if git push origin HEAD:main; then echo "Envoi reussi"; exit 0; fi
-            sleep $((i*3))
-          done
-          echo "ERREUR: envoi impossible apres 5 essais"; exit 1
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+          else
+            git commit -m "Extract TradeMind Academy V1.2 archive"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
